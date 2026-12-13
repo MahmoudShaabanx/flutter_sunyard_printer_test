@@ -1,44 +1,34 @@
 /*
- * flutter_sunmi_printer
- * Created by Andrey U.
- * 
- * Copyright (c) 2020. All rights reserved.
+ * flutter_sunyard_printer
+ * Created by Mauro Es.
+ *
+ * Copyright (c) 2021. All rights reserved.
  * See LICENSE for distribution and usage details.
  */
 
 import 'dart:async';
-import 'dart:convert';
+
 import 'package:flutter/services.dart';
-import 'package:flutter_sunyard_printer/src/enums.dart';
 
 class SunyardPrinter {
-  static const String PRINT_TEXT = "printText";
-  static const String PRINT_IMAGE = "printImage";
+  static const String printTextMethod = 'printText';
+  static const String printImageMethod = 'printImage';
 
   static const MethodChannel _channel =
-      const MethodChannel('flutter_sunyard_printer');
+      MethodChannel('flutter_sunyard_printer');
 
-  /// Print horizontal full width separator
-  static Future<String> text(String text) async {
-    await _channel.invokeMethod(PRINT_TEXT, {
-      "text":text
-      });
+  /// Prints [text] on the built-in printer.
+  ///
+  /// Throws a [PlatformException] if the printer reports an error
+  /// (for example out of paper).
+  static Future<void> text(String text) async {
+    await _channel.invokeMethod<void>(printTextMethod, {'text': text});
   }
 
-  static Future<String> image(String base64) async {
-    await _channel.invokeMethod(PRINT_IMAGE, {
-      "base64": base64,
-    });
+  /// Prints a base64-encoded image on the built-in printer.
+  ///
+  /// Throws a [PlatformException] if the printer reports an error.
+  static Future<void> image(String base64) async {
+    await _channel.invokeMethod<void>(printImageMethod, {'base64': base64});
   }
-/*
-  static Future<void> image(
-    String base64, {
-    SunmiAlign align: SunmiAlign.center,
-  }) async {
-    await _channel.invokeMethod(PRINT_IMAGE, {
-      "base64": base64,
-      "align": align.value,
-    });
-  }
-  */
 }

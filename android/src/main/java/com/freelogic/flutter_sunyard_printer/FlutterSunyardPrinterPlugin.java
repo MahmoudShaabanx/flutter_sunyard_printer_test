@@ -1,5 +1,9 @@
 package com.freelogic.flutter_sunyard_printer;
 
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
 import androidx.annotation.NonNull;
 
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
@@ -7,80 +11,67 @@ import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler;
 import io.flutter.plugin.common.MethodChannel.Result;
-import io.flutter.plugin.common.PluginRegistry.Registrar;
 
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.Context;
-import android.content.DialogInterface;
-import android.util.Log;
-import android.graphics.Bitmap;
-import android.os.Bundle;
-import android.view.View;
-import android.widget.Button;
-import android.widget.TextView;
-import android.widget.Toast;
-import com.socsi.smartposapi.printer.Align;
-import com.socsi.smartposapi.printer.FontLattice;
-import com.socsi.smartposapi.printer.FontType;
-import com.socsi.smartposapi.printer.PrintRespCode;
-import com.socsi.smartposapi.printer.Printer2;
-import com.socsi.smartposapi.printer.TextEntity;
-import com.socsi.utils.HexUtil;
-import com.socsi.utils.StringUtil;
-
-import com.socsi.smartposapi.DeviceMaster;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class FlutterSunyardPrinterPlugin implements FlutterPlugin, MethodCallHandler {
-  private MethodChannel channel;
-  private FlutterSunyardPrinterModule flutterSunyardPrinterModule;
+  private static final String TAG = "SunyardPrinter";
+  private static final String PRINT_IMAGE = "printImage";
+  private static final String PRINT_TEXT = "printText";
 
-  private String PRINT_IMAGE = "printImage";
-  private String PRINT_TEXT = "printText";
+  private MethodChannel channel;
+  private FlutterSunyardPrinterModule printerModule;
+  // Printing blocks until the paper is out, so keep it off the UI thread.
+  private final ExecutorService executor = Executors.newSingleThreadExecutor();
+  private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
   @Override
-  public void onAttachedToEngine(@NonNull FlutterPluginBinding flutterPluginBinding) {
-    channel = new MethodChannel(flutterPluginBinding.getFlutterEngine().getDartExecutor(), "flutter_sunyard_printer");
+  public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
+    channel = new MethodChannel(binding.getBinaryMessenger(), "flutter_sunyard_printer");
     channel.setMethodCallHandler(this);
-    flutterSunyardPrinterModule = new FlutterSunyardPrinterModule();
-    flutterSunyardPrinterModule.initAidl(flutterPluginBinding.getApplicationContext());
-  }
-
-  // This static function is optional and equivalent to onAttachedToEngine. It
-  // supports the old pre-Flutter-1.12 Android projects. You are encouraged to
-  // continue supporting plugin registration via this function while apps migrate
-  // to use the new Android APIs post-flutter-1.12 via
-  // https://flutter.dev/go/android-project-migration.
-  //
-  // It is encouraged to share logic between onAttachedToEngine and registerWith
-  // to keep them functionally equivalent. Only one of onAttachedToEngine or
-  // registerWith will be called depending on the user's project.
-  // onAttachedToEngine or registerWith must both be defined in the same class.
-  public static void registerWith(Registrar registrar) {
-    final MethodChannel channel = new MethodChannel(registrar.messenger(), "flutter_sunyard_printer");
-    channel.setMethodCallHandler(new FlutterSunyardPrinterPlugin());
-    //flutterSunyardPrinterModule = new FlutterSunyardPrinterModule();
-    //flutterSunyardPrinterModule.initAidl(registrar.context());
+    printerModule = new FlutterSunyardPrinterModule();
+    try {
+      printerModule.initAidl(binding.getApplicationContext());
+    } catch (Throwable t) {
+      Log.e(TAG, "Printer init failed", t);
+    }
   }
 
   @Override
   public void onMethodCall(@NonNull MethodCall call, @NonNull Result result) {
-    if (call.method.equals(PRINT_TEXT)) {
-      String text = call.argument("text");      
-      flutterSunyardPrinterModule.printText(text);
-      result.success(null);
-    } else if (call.method.equals(PRINT_IMAGE)) {
-      String base64 = call.argument("base64");
-      flutterSunyardPrinterModule.printImage(base64);
-      result.success(null);
-    } else {
+    final String method = call.method;
+    if (!PRINT_TEXT.equals(method) && !PRINT_IMAGE.equals(method)) {
       result.notImplemented();
+      return;
     }
+    final String text = call.argument("text");
+    final String base64 = call.argument("base64");
+
+    executor.execute(() -> {
+      String error;
+      try {
+        error = PRINT_TEXT.equals(method)
+            ? printerModule.printText(text)
+            : printerModule.printImage(base64);
+      } catch (Throwable t) {
+        Log.e(TAG, method + " crashed", t);
+        error = t.getClass().getSimpleName() + ": " + t.getMessage();
+      }
+      final String finalError = error;
+      mainHandler.post(() -> {
+        if (finalError == null) {
+          result.success(null);
+        } else {
+          result.error("PRINT_ERROR", finalError, null);
+        }
+      });
+    });
   }
 
   @Override
   public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
     channel.setMethodCallHandler(null);
+    executor.shutdown();
   }
-
 }

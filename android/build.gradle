@@ -4,37 +4,39 @@ version '1.0'
 buildscript {
     repositories {
         google()
-        jcenter()
+        mavenCentral()
     }
-
     dependencies {
-        classpath 'com.android.tools.build:gradle:3.5.0'
-    }
-}
-
-rootProject.allprojects {
-    repositories {
-        google()
-        jcenter()
-        flatDir {
-            dirs project(':flutter_sunyard_printer').file('libs')
-        }
+        classpath 'com.android.tools.build:gradle:8.7.3'
     }
 }
 
 apply plugin: 'com.android.library'
 
 android {
-    compileSdkVersion 28
+    namespace 'com.freelogic.flutter_sunyard_printer'
+    compileSdk 36
 
     defaultConfig {
-        minSdkVersion 16
+        minSdk 21
+        consumerProguardFiles 'consumer-rules.pro'
     }
-    lintOptions {
+
+    buildFeatures {
+        aidl true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
         disable 'InvalidPackage'
     }
 }
 
-dependencies{
-    implementation(name: 'proguard-smartpos_api_ex_20190803', ext: 'jar')
+dependencies {
+    // Sunyard / SOCSI SmartPOS SDK (vendor jar shipped with the plugin)
+    implementation files('libs/proguard-smartpos_api_ex_20190803.jar')
 }
